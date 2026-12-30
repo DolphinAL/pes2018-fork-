@@ -33,16 +33,24 @@ namespace kernel
 {
     constexpr uint32_t kAutoSleepUs = 100;
 
+    inline std::atomic<int>& YieldHeatLevel()
+    {
+        static std::atomic<int> level{ 0 };
+        return level;
+    }
+
     inline std::atomic<bool>& YieldHeat()
     {
         static std::atomic<bool> hot{ false };
         return hot;
     }
 
-    // The thermal listener: hot from THERMAL_STATUS_MODERATE (2) up.
+    // The thermal listener: progressive backoff from THERMAL_STATUS_LIGHT (1) up.
     inline void SetYieldHeat(int thermalStatus)
     {
-        YieldHeat().store(thermalStatus >= 2, std::memory_order_relaxed);
+        const int clamped = std::clamp(thermalStatus, 0, 6);
+        YieldHeatLevel().store(clamped, std::memory_order_relaxed);
+        YieldHeat().store(clamped >= 1, std::memory_order_relaxed);
     }
 
     inline void YieldBackoff()
@@ -71,9 +79,18 @@ namespace kernel
                                                           : "sleeping in spins only while the phone is hot");
             return t;
         }();
-        const uint32_t maxSleepUs = tuning.fixed ? tuning.maxSleepUs
-                                  : (tuning.limited || YieldHeat().load(std::memory_order_relaxed)) ? kAutoSleepUs : 0;
-        const uint32_t kFreeYields = tuning.freeYields;
+        uint32_t maxSleepUs = tuning.maxSleepUs;
+        uint32_t kFreeYields = tuning.freeYields;
+        if (!tuning.fixed)
+        {
+            const int heat = YieldHeatLevel().load(std::memory_order_relaxed);
+            if (heat >= 4)      { maxSleepUs = 350; kFreeYields = 8; }
+            else if (heat == 3) { maxSleepUs = 200; kFreeYields = 16; }
+            else if (heat == 2) { maxSleepUs = kAutoSleepUs; kFreeYields = 32; }
+            else if (heat == 1) { maxSleepUs = 30;  kFreeYields = 64; }
+            else if (tuning.limited) { maxSleepUs = kAutoSleepUs; }
+            else                { maxSleepUs = 0; }
+        }
 
         if (maxSleepUs == 0) { sched_yield(); return; }
         const auto now = Clock::now();
