@@ -62,8 +62,8 @@ object DeviceProfile {
     // itself when MemTotal is 6 GB or less (perf.cpp), and forcing it from the Low tier cost
     // CPU on 8 GB phones that have the RAM to spare.
     fun preset(tier: Tier): Preset = when (tier) {
-        Tier.HIGH -> Preset(75, multisampling = true, fsr = false, fpsLimit = 60, lowMemory = false, heatScale = true, loadScale = false)
-        Tier.MEDIUM -> Preset(75, multisampling = true, fsr = true, fpsLimit = 60, lowMemory = false, heatScale = true, loadScale = false)
+        Tier.HIGH -> Preset(75, multisampling = false, fsr = false, fpsLimit = 60, lowMemory = false, heatScale = true, loadScale = false)
+        Tier.MEDIUM -> Preset(75, multisampling = false, fsr = true, fpsLimit = 60, lowMemory = false, heatScale = true, loadScale = false)
         Tier.LOW -> Preset(60, multisampling = false, fsr = true, fpsLimit = 30, lowMemory = false, heatScale = true, loadScale = true)
     }
 
