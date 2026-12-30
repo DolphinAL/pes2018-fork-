@@ -62,14 +62,13 @@ namespace vk::dynscale
         void SetThermal(int status) { thermal_ = std::clamp(status, 0, 6); }
 
         // The cap the phone's own heat allows, as a share of the room between the player's
-        // scale and the floor: nothing below MODERATE, a quarter at MODERATE, half at SEVERE and
-        // all of it from CRITICAL. (A measured run: the phone sat at SEVERE from the first minute
-        // of a match, and a table that took the picture to the floor there held it at the floor
-        // for the whole match.) It is a ceiling, not a target: a GPU with no room still goes lower.
+        // scale and the floor: steps down early at LIGHT (1/4), MODERATE (2/4), SEVERE (3/4),
+        // and floor at CRITICAL+ (4/4), so the GPU sheds heat before hard throttling hits.
+        // It is a ceiling, not a target: a GPU with no room still goes lower.
         int ThermalCeiling() const
         {
             if (!heat_) return ceiling_;
-            static constexpr int kQuarters[7] = { 0, 0, 1, 2, 4, 4, 4 };
+            static constexpr int kQuarters[7] = { 0, 1, 2, 3, 4, 4, 4 };
             const int range = ceiling_ - floor_;
             return ceiling_ - (range * kQuarters[thermal_] + 3) / 4;
         }
@@ -92,7 +91,7 @@ namespace vk::dynscale
                 return true;
             }
             if (!heat_ || load_ || current_ >= hot) { recover_ = 0; return false; }
-            if (++recover_ < 2 * kWindow) return false;
+            if (++recover_ < 4 * kWindow) return false;
             recover_ = 0;
             Move(current_ + 1);
             return true;
