@@ -505,6 +505,7 @@ PES17_NATIVE(void, nativeSetThermalStatus)(JNIEnv*, jobject, jint status)
 {
     vk::renderer::SetThermalStatus(int(status));
     kernel::SetYieldHeat(int(status));
+    android::perf::SetThermalStatus(int(status));
     // The CSV's thermal column: the renderer reacts to the status, the row says
     // which one it was reacting to when a frame ran long.
     telemetry::SetThermal(int(status));

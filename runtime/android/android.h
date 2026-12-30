@@ -213,6 +213,7 @@ namespace android::perf
     // The calling thread joins the session. `render` marks the renderer's own threads (ring
     // consumer, presenter, recorder), which PES17_HINT_THREADS=0 leaves out for an A/B.
     void AddHintThread(bool render = false);
+    void SetThermalStatus(int status);
     void ReportFrameWork(int64_t actualNanoseconds);
     // How much RAM the device has, in MB, and how much is free right now.
     uint32_t TotalMemoryMB();

@@ -29,6 +29,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -146,6 +147,7 @@ namespace
     }
 
     uint64_t g_fullTextureBudget = 0;
+    std::atomic<int> g_thermalStatus{ 0 };
 
     // ---- the performance hint session (APerformanceHint, API 33 in the NDK; looked up
     // by name so a phone with Android 8 to 12 loads this library all the same) ----------
@@ -295,8 +297,16 @@ void android::perf::AddHintThread(bool render)
     RebuildHintSession();
 }
 
+void android::perf::SetThermalStatus(int status)
+{
+    g_thermalStatus.store(std::clamp(status, 0, 6), std::memory_order_relaxed);
+}
+
 void android::perf::ReportFrameWork(int64_t actualNanoseconds)
 {
+    // While the device is SEVERE (3) or hotter, stop reporting over-budget frames
+    // to ADPF so the system stops boosting clocks against its own thermal governor.
+    if (g_thermalStatus.load(std::memory_order_relaxed) >= 3) return;
     std::call_once(g_hint.once, LoadHint);
     if (!g_hint.usable) return;
     // The thread that finishes frames is the other one that must not be late.
