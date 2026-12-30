@@ -403,12 +403,15 @@ namespace vk::renderer::detail
         }
         // The scale moves after a frame that drew the world, so the next one draws it again into
         // the surfaces made at the new size rather than showing them empty.
+        // The title's procedure state, not the draw-based world test: the latter
+        // is false for a whole match on this title (54 draws a frame, MSAA off).
+        const bool inMatch = match::Active().load(std::memory_order_relaxed);
         if (g.heatScale)
         {
             g.dynScale.SetThermal(g.thermalStatus.load(std::memory_order_relaxed));
             g.dynScale.Frame();
         }
-        if (worldDrawn) ApplySceneScale();
+        if (worldDrawn || inMatch) ApplySceneScale();
         pacing::Note(pacing::kFrame, worldDrawn ? 1 : 0);
         // The CSV's per-frame half. The draws are the difference of the renderer's
         // running count: g_frameDraw is cleared at the start of the swap this ends,
@@ -416,9 +419,6 @@ namespace vk::renderer::detail
         static uint64_t lastTelemetryDraws = 0;
         const uint64_t drawsThisFrame = g.draws - lastTelemetryDraws;
         lastTelemetryDraws = g.draws;
-        // The title's procedure state, not the draw-based world test: the latter
-        // is false for a whole match on this title (54 draws a frame, MSAA off).
-        const bool inMatch = match::Active().load(std::memory_order_relaxed);
         telemetry::Frame(frameNanoseconds, uint32_t(drawsThisFrame), inMatch);
         stutters::Finished(g.frames, inMatch);
         report::Frame(worldDrawn);
