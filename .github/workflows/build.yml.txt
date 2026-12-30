@@ -1,0 +1,107 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      native_opt:
+        description: "Optimasi compiler C++ (-O2 lebih cepat di CI, -O3 maksimal)"
+        required: false
+        default: "-O2"
+        type: choice
+        options:
+          - "-O2"
+          - "-O3"
+  push:
+    branches: [ main, master ]
+    paths:
+      - "android/**"
+      - "runtime/**"
+      - "cmake/**"
+      - "CMakeLists.txt"
+      - ".github/workflows/build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install host build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build clang ccache python3
+
+      - name: Download default.xex from private Release (if not in repo)
+        if: ${{ !hashFiles('pes/default.xex') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p pes
+          gh release download game-assets \
+            --pattern "default.xex" \
+            --dir pes \
+            --clobber || {
+              echo "::error::default.xex tidak ditemukan di pes/ maupun di GitHub Release bertag 'game-assets'. Buat Release private dengan tag 'game-assets' lalu unggah file default.xex di sana."
+              exit 1
+            }
+
+      - name: Generate ppc/ from pes/default.xex (if needed)
+        run: |
+          if [ -f "ppc/ppc_func_mapping.cpp" ]; then
+            echo "Folder ppc/ sudah ada, melewati langkah rekompilasi."
+            exit 0
+          fi
+          chmod +x build.sh
+          RECOMPILE_ONLY=1 CMAKE_CC=/usr/bin/clang CMAKE_CXX=/usr/bin/clang++ ./build.sh
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK & NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-35 build-tools;35.0.0 ndk;28.2.13676358 cmake;3.22.1"
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: ccache-${{ runner.os }}-ndk28-${{ hashFiles('CMakeLists.txt', 'cmake/**', 'runtime/**') }}
+          restore-keys: |
+            ccache-${{ runner.os }}-ndk28-
+
+      - name: Fetch libadrenotools
+        run: bash android/fetch_deps.sh
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build Release APK (signed with debug key if no keystore)
+        working-directory: android
+        env:
+          PES17_NDK_VERSION: "28.2.13676358"
+          PES17_NATIVE_OPTIMISATION: ${{ inputs.native_opt || '-O2' }}
+          PES17_COMPILER_LAUNCHER: ccache
+          PES17_BUILD_SHA: ${{ github.sha }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PES2018-recomp-anti-overheat-apk
+          path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
