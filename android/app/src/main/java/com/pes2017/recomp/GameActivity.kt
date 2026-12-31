@@ -1340,21 +1340,59 @@ class GameActivity : AppCompatActivity(), NativeListener {
     private fun toast(text: String) = android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_SHORT).show()
 
     private var thermalListener: Any? = null
+    private var lastPowerThermal = 0
+    private var lastEffectiveThermal = -1
+
+    private fun batteryTempToThermalStatus(tempC: Float): Int = when {
+        tempC >= 43.0f -> 4   // CRITICAL
+        tempC >= 41.0f -> 3   // SEVERE
+        tempC >= 39.0f -> 2   // MODERATE
+        tempC >= 37.0f -> 1   // LIGHT
+        else -> 0             // NONE
+    }
+
+    private fun pushEffectiveThermal(powerStatus: Int = lastPowerThermal) {
+        lastPowerThermal = powerStatus
+        val battTemp = getBatteryStats().first
+        val battStatus = if (battTemp > 0f) batteryTempToThermalStatus(battTemp) else 0
+        val effective = maxOf(powerStatus, battStatus)
+        if (effective != lastEffectiveThermal) {
+            lastEffectiveThermal = effective
+            try { NativeBridge.nativeSetThermalStatus(effective) } catch (_: Throwable) {}
+        }
+    }
+
+    private val thermalPollRunnable = object : Runnable {
+        override fun run() {
+            val powerStatus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                try {
+                    (getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager)?.currentThermalStatus ?: 0
+                } catch (_: Throwable) { 0 }
+            } else 0
+            pushEffectiveThermal(powerStatus)
+            handler.postDelayed(this, 5000L)
+        }
+    }
 
     /**
      * The phone's own heat status, from Android 10, handed to the runtime: the adaptive scene
      * scale (Settings > Adaptive quality) lowers the picture when it reaches MODERATE, before the
-     * GPU is throttled, rather than after. Without a status the runtime reads none.
+     * GPU is throttled, rather than after. Also polls battery temperature every 5s as a fallback
+     * for devices (e.g. Xiaomi/HyperOS) where PowerManager stays stuck at THERMAL_STATUS_NONE (0).
      */
     private fun watchThermalStatus() {
+        lastEffectiveThermal = -1
+        pushEffectiveThermal(0)
+        handler.removeCallbacks(thermalPollRunnable)
+        handler.postDelayed(thermalPollRunnable, 5000L)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
         val power = getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager ?: return
         val listener = android.os.PowerManager.OnThermalStatusChangedListener { status ->
-            try { NativeBridge.nativeSetThermalStatus(status) } catch (_: Throwable) {}
+            pushEffectiveThermal(status)
         }
         thermalListener = listener
         try {
-            NativeBridge.nativeSetThermalStatus(power.currentThermalStatus)
+            pushEffectiveThermal(power.currentThermalStatus)
             power.addThermalStatusListener(listener)
         } catch (_: Throwable) {
             thermalListener = null
@@ -1371,6 +1409,7 @@ class GameActivity : AppCompatActivity(), NativeListener {
     }
 
     private fun stopWatchingThermalStatus() {
+        handler.removeCallbacks(thermalPollRunnable)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
         val listener = thermalListener as? android.os.PowerManager.OnThermalStatusChangedListener ?: return
         (getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager)?.removeThermalStatusListener(listener)
