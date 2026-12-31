@@ -84,12 +84,12 @@ namespace kernel
         if (!tuning.fixed)
         {
             const int heat = YieldHeatLevel().load(std::memory_order_relaxed);
-            if (heat >= 4)      { maxSleepUs = 400; kFreeYields = 8; }
-            else if (heat == 3) { maxSleepUs = 220; kFreeYields = 12; }
-            else if (heat == 2) { maxSleepUs = 120; kFreeYields = 24; }
-            else if (heat == 1) { maxSleepUs = 60;  kFreeYields = 48; }
+            if (heat >= 4)      { maxSleepUs = 500; kFreeYields = 6; }
+            else if (heat == 3) { maxSleepUs = 300; kFreeYields = 10; }
+            else if (heat == 2) { maxSleepUs = 160; kFreeYields = 20; }
+            else if (heat == 1) { maxSleepUs = 80;  kFreeYields = 40; }
             else if (tuning.limited) { maxSleepUs = kAutoSleepUs; }
-            else                { maxSleepUs = 30;  kFreeYields = 64; }
+            else                { maxSleepUs = 40;  kFreeYields = 64; }
         }
 
         if (maxSleepUs == 0) { sched_yield(); return; }
@@ -104,7 +104,7 @@ namespace kernel
         }
         else
         {
-            const uint32_t us = std::min(maxSleepUs, 10u * (spins - kFreeYields + 1));
+            const uint32_t us = std::min(maxSleepUs, 20u * (spins - kFreeYields + 1));
             timespec wait{ 0, long(us) * 1000L };
             nanosleep(&wait, nullptr);
         }
