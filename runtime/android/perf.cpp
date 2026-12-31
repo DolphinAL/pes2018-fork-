@@ -439,7 +439,7 @@ void android::perf::ApplyMemoryDefaults()
     // Anisotropic filtering at most 4:1 where the title asks for up to 16:1: the
     // slanted pitch and stands are most of the frame, and every doubling is up to
     // twice the texel fetches there, which is GPU time and so heat.
-    setenv("PES17_MAX_ANISO", "4", 0);
+    setenv("PES17_MAX_ANISO", "2", 0);
 
     if (!paths.external.empty())
     {
