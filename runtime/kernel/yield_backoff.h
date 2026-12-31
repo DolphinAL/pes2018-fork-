@@ -65,7 +65,7 @@ namespace kernel
                       env::Text("PES17_YIELD_SLEEP_US") != nullptr, false };
 #ifdef PES17_ANDROID
             // files/yield_tuning "<sleep us> <free yields>" overrides, for measuring on the phone.
-            if (std::FILE* f = std::fopen("/sdcard/Android/data/com.pes2017.recomp/files/yield_tuning", "r"))
+            if (std::FILE* f = std::fopen("/sdcard/Android/data/com.pes2018.recomp/files/yield_tuning", "r"))
             {
                 unsigned a = 0, b = 0;
                 if (std::fscanf(f, "%u %u", &a, &b) == 2) { t.maxSleepUs = a; t.freeYields = b; t.fixed = true; }
@@ -84,12 +84,12 @@ namespace kernel
         if (!tuning.fixed)
         {
             const int heat = YieldHeatLevel().load(std::memory_order_relaxed);
-            if (heat >= 4)      { maxSleepUs = 350; kFreeYields = 8; }
-            else if (heat == 3) { maxSleepUs = 200; kFreeYields = 16; }
-            else if (heat == 2) { maxSleepUs = kAutoSleepUs; kFreeYields = 32; }
-            else if (heat == 1) { maxSleepUs = 30;  kFreeYields = 64; }
+            if (heat >= 4)      { maxSleepUs = 400; kFreeYields = 8; }
+            else if (heat == 3) { maxSleepUs = 220; kFreeYields = 12; }
+            else if (heat == 2) { maxSleepUs = 120; kFreeYields = 24; }
+            else if (heat == 1) { maxSleepUs = 60;  kFreeYields = 48; }
             else if (tuning.limited) { maxSleepUs = kAutoSleepUs; }
-            else                { maxSleepUs = 0; }
+            else                { maxSleepUs = 30;  kFreeYields = 64; }
         }
 
         if (maxSleepUs == 0) { sched_yield(); return; }
