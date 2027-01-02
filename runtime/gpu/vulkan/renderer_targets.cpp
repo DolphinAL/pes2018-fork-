@@ -4,6 +4,7 @@
 #include "../../log.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <atomic>
 
 #ifdef PES17_HAVE_VULKAN
@@ -504,6 +505,24 @@ namespace vk::renderer::detail
         target.tile = key.baseTile;
         target.pitch = key.pitch;
         target.scale = SceneScaleFor(width);
+        // Optional shadow map scale (PES17_SHADOW_SCALE, default 0.5 on Android):
+        // scales the 1040-wide shadow surfaces at EDRAM tile 0 together (depth + 32_FLOAT colour)
+        // so both attachments stay matched and shadow fillrate drops by ~75% at 0.5x.
+        if (g.scale == 1 && key.baseTile == 0 && width >= 1000 && width < 1152)
+        {
+            static const float shadowScale = [] {
+#ifdef PES17_ANDROID
+                const float fallback = 0.5f;
+#else
+                const float fallback = 1.0f;
+#endif
+                const char* text = env::Text("PES17_SHADOW_SCALE");
+                if (!text || !*text) return fallback;
+                const float parsed = std::strtof(text, nullptr);
+                return (parsed >= 0.25f && parsed <= 1.0f) ? parsed : fallback;
+            }();
+            target.scale = shadowScale;
+        }
         target.format = VkFormat(key.format);
         target.guestFormat = guestFormat;
         target.samples = HostSamples(key.samples);
